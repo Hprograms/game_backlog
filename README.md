@@ -76,11 +76,11 @@
 - Active Storageによるオリジナル画像のアップロード
 
 ### ゲーミフィケーション
-- プレイ時間に応じた経験値の獲得
+- プレイ時間に応じた経験値の獲得（画面横断で計測できるフローティングタイマー対応）
 - ゲームクリア時の固定経験値報酬
 - 経験値に応じたレベルアップ
 - トロフィーの獲得
-- ゲームの開始・クリア履歴を記録するアクティブログ
+- ゲームの開始・クリア履歴を記録するアクティブログ（冒険の書）
 
 ### その他
 - Clerkによるユーザー認証
@@ -140,8 +140,8 @@
 
 | 分類 | 技術 |
 | :--- | :--- |
-| バックエンド | Ruby 3.4 / Ruby on Rails 8.0 |
-| フロントエンド | Turbo / Stimulus (Hotwire), CSS |
+| バックエンド | Ruby 3.4 / Ruby on Rails 8.1（JSON API） |
+| フロントエンド | React 19 / TypeScript / Vite 6 / Tailwind CSS 4 / React Router 7 |
 | データベース | PostgreSQL (Amazon RDS) |
 | キャッシュ | Amazon ElastiCache for Redis |
 | コンテナ | Docker |
@@ -152,6 +152,71 @@
 | 外部API | IGDB API / DeepL API |
 | 認証 | Clerk |
 | AI | Gemini Pro / GitHub Copilot |
+
+<br>
+
+## ディレクトリ構成
+
+保守性と機能拡張性を高めるため、バックエンドとフロントエンドを分離したモノレポ構成を採用しています。
+
+```text
+tsumiquest/
+├── backend/              # Ruby on Rails（JSON API・ビジネスロジック）
+│   └── app/
+│       ├── controllers/  # HTTPリクエスト受付・レスポンス返却（/api/v1/...）
+│       ├── models/       # DBモデル・バリデーション・リレーション
+│       ├── services/     # 経験値計算・トロフィー判定・外部API連携などのビジネスロジック
+│       └── serializers/  # JSONレスポンス整形
+├── frontend/             # React + Vite + TypeScript + Tailwind CSS（SPA）
+│   └── src/
+│       ├── app/          # ルーティング・全画面Provider（認証 / タイマー / リザルト）・共通レイアウト
+│       ├── pages/        # URLごとのページコンポーネント
+│       ├── features/     # 機能ごとのUI・API通信・型定義（games / timer / rewards / trophies 等）
+│       ├── components/   # 機能横断で再利用する共通UI部品
+│       └── lib/          # APIクライアント・フォーマット用ユーティリティ
+├── terraform/            # AWSインフラ定義（IaC）
+└── docs/                 # README用画像・設計資料
+```
+
+<br>
+
+## ローカル開発環境の起動手順
+
+バックエンド（ポート `3000`）とフロントエンド（ポート `5173`）をそれぞれ起動します。
+
+### 1. バックエンド（Rails API）
+
+```bash
+cd backend
+bundle install
+bundle exec rails db:prepare
+bundle exec rails server
+```
+
+### 2. フロントエンド（React / Vite）
+
+`frontend/.env.example` を参考に `frontend/.env` を作成し、`VITE_CLERK_PUBLISHABLE_KEY` を設定します。
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+起動後、ブラウザで `http://localhost:5173` にアクセスします（`/api` および `/rails/active_storage` へのリクエストは Vite のプロキシ経由で Rails に転送されます）。
+
+### 3. テスト・ビルド確認
+
+```bash
+# バックエンド（RuboCop / Minitest）
+cd backend
+bundle exec rubocop
+bundle exec rails test
+
+# フロントエンド（TypeScript型チェック / Viteビルド）
+cd frontend
+npm run build
+```
 
 <br>
 

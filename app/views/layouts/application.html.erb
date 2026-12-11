@@ -12,7 +12,7 @@
     
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,300,0,0" />
     
-    <%= stylesheet_link_tag "application", "games", "game_card", "exp_result", "timer", "login", "trophies", "profiles", "activities", media: "all", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "application", "games", "game_card", "exp_result", "timer", "trophies", "profiles", "activities", media: "all", "data-turbo-track": "reload" %>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
@@ -84,7 +84,7 @@
         <p class="timer-status-error" data-timer-target="error" role="alert" hidden></p>
       </div>
     </div>
-    <% unless controller_name == "home" || (controller_name == "profiles" && action_name == "edit") %>
+    <% unless controller_name == "home" || controller_name == "profiles" %>
       <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
         <div class="container-fluid px-4 px-xl-5 header-navbar-content">
           <a class="navbar-brand glow-effect d-flex align-items-center brand-title" href="/">
@@ -136,21 +136,20 @@
       <% end %>
       <%= yield %>
     </div>
-    <% if session[:exp_result_data].present? %>
-      <% exp_data = session.delete(:exp_result_data).deep_symbolize_keys %>
+    <% if @exp_result_data.present? %>
       <%= render partial: "games/exp_result_modal",
                  locals: {
-                   game_title: exp_data[:game_title],
-                   previous_level: exp_data[:previous_level],
-                   previous_exp: exp_data[:previous_exp],
-                   new_level: exp_data[:new_level],
-                   new_exp: exp_data[:new_exp],
-                   earned_exp_results: exp_data[:results]
+                   game: @exp_result_game,
+                   game_title: @exp_result_data[:game_title],
+                   previous_level: @exp_result_data[:previous_level],
+                   previous_exp: @exp_result_data[:previous_exp],
+                   new_level: @exp_result_data[:new_level],
+                   new_exp: @exp_result_data[:new_exp],
+                   earned_exp_results: @exp_result_data[:results]
                  } %>
     <% end %>
-    <% if session[:unlocked_trophies_data].present? %>
-      <% unlocked_trophies = session.delete(:unlocked_trophies_data).map(&:deep_symbolize_keys) %>
-      <%= render partial: "games/trophy_result_modal", locals: { unlocked_trophies: unlocked_trophies } %>
+    <% if @unlocked_trophies_data.present? %>
+      <%= render partial: "games/trophy_result_modal", locals: { unlocked_trophies: @unlocked_trophies_data } %>
     <% end %>
   </body>
 </html>

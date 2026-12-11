@@ -1,11 +1,10 @@
 require "test_helper"
-require "minitest/mock"
 
 class TrophiesControllerTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   setup do
-    @clerk_user = clerk_user_record("user_clerk_trophies_test", "trophies@example.com")
+    @clerk_user = build_clerk_user("user_clerk_trophies_test", "trophies@example.com")
     @user = User.create!(
       email: "trophies@example.com",
       clerk_user_id: @clerk_user.id,
@@ -81,29 +80,5 @@ class TrophiesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".header-nav-links a[href='#{trophies_path}']", text: /トロフィー/
     assert_select ".header-user-name[href='#{edit_profile_path}']", text: "トロフィー勇者"
     assert_select "[data-clerk-auth-target='userButton']"
-  end
-
-  private
-
-  def clerk_user_record(id, email)
-    email_address_id = "email_#{id}"
-    Struct.new(:id, :primary_email_address_id, :email_addresses).new(
-      id,
-      email_address_id,
-      [ Struct.new(:id, :email_address).new(email_address_id, email) ]
-    )
-  end
-
-  def with_clerk_session
-    proxy = Struct.new(:user?, :user).new(true, @clerk_user)
-    resolver = Object.new
-    resolver.define_singleton_method(:resolve) do |env|
-      env["clerk"] = proxy
-      [ nil, {}, [] ]
-    end
-
-    Clerk::AuthenticateRequest.stub(:new, ->(_context) { resolver }) do
-      yield
-    end
   end
 end

@@ -1,46 +1,47 @@
+# 全コントローラーの基底クラス
+# 認証処理は ClerkAuthentication Concern へ分離し、ここでは共通の画面表示データ準備を行う
 class ApplicationController < ActionController::Base
   allow_browser versions: :modern
-  before_action :authenticate_clerk_user!
-  before_action :require_name_setup
 
-  include Clerk::Authenticatable
+  include ClerkAuthentication
 
-  helper_method :clerk_authenticated?, :current_clerk_user, :current_app_user, :current_user
-
-  def clerk_authenticated?
-    clerk&.user? || false
-  end
-
-  def current_clerk_user
-    return unless clerk_authenticated?
-
-    @current_clerk_user ||= clerk.user
-  end
-
-  def current_app_user
-    return unless current_clerk_user
-
-    @current_app_user ||= User.find_or_create_for_clerk!(current_clerk_user)
-  end
-
-  def current_user
-    current_app_user
-  end
+  before_action :load_pending_reward_modals
 
   private
 
-  def require_name_setup
-    redirect_to edit_profile_path if current_user.present? && current_user.name.blank?
+  # リダイレクト後に1回だけ表示する「経験値リザルト」「トロフィー獲得」のセッションデータを取り出す
+  # Viewの中でsession.deleteやDB検索を行わないようにするため、コントローラー側で安全に準備する
+  def load_pending_reward_modals
+    unless request.get? && request.format.html?
+      return
+    end
+
+    if session[:exp_result_data].present?
+      raw_exp_data = session.delete(:exp_result_data)
+      @exp_result_data = raw_exp_data.deep_symbolize_keys
+      @exp_result_game = find_exp_result_game(@exp_result_data)
+    end
+
+    if session[:unlocked_trophies_data].present?
+      raw_trophies_data = session.delete(:unlocked_trophies_data)
+      @unlocked_trophies_data = raw_trophies_data.map(&:deep_symbolize_keys)
+    end
   end
 
-  def authenticate_clerk_user!
-    return if clerk_authenticated?
-
-    respond_to do |format|
-      format.html do
-        redirect_to root_path, alert: "このページを表示するにはログインしてください"
-      end
-      format.any { head :unauthorized }
+  # 経験値リザルトモーダルに表示するパッケージ画像用のGameレコードを取得する
+  def find_exp_result_game(exp_data)
+    if current_user.nil?
+      return nil
     end
+
+    if exp_data[:game_id].present?
+      return current_user.games.with_attached_image.find_by(id: exp_data[:game_id])
+    end
+
+    if exp_data[:game_title].present?
+      return current_user.games.with_attached_image.find_by(title: exp_data[:game_title])
+    end
+
+    nil
   end
 end

@@ -1,5 +1,28 @@
 ja:
+  activerecord:
+    models:
+      game: "ゲーム"
+      user: "ユーザー"
+      trophy: "トロフィー"
+      activity: "冒険の記録"
+    attributes:
+      game:
+        title: "タイトル"
+        platform: "プラットフォーム"
+        genre: "ジャンル"
+        status: "ステータス"
+        rating: "評価"
+        play_time: "プレイ時間"
+        purchased_at: "購入日"
+        started_at: "開始日"
+        finished_at: "クリア日"
+        memo: "メモ"
+      user:
+        name: "なまえ"
+        email: "メールアドレス"
   errors:
     format: "%{attribute}%{message}"
     messages:
       blank: "を入力してください"
+      too_long: "は%{count}文字以内で入力してください"
+      inclusion: "は一覧から選択してください"

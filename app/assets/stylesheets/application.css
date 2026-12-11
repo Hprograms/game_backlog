@@ -1,15 +1,5 @@
 /*
- * This is a manifest file that'll be compiled into application.css.
- *
- * With Propshaft, assets are served efficiently without preprocessing steps. You can still include
- * application-wide styles in this file, but keep in mind that CSS precedence will follow the standard
- * cascading order, meaning styles declared later in the document or manifest will override earlier ones,
- * depending on specificity.
- *
- * Consider organizing styles into separate files for maintainability.
+ * アプリケーション共通のスタイルシート。
+ * 各画面・コンポーネントのCSSは layouts/application.html.erb から一度だけ読み込む。
+ * （ここでの @import は二重読み込みの原因になるため使用しない）
  */
-
-@import "games.css";
-@import "game_card.css";
-@import "exp_result.css";
-@import "timer.css";

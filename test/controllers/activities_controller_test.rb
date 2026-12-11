@@ -1,22 +1,21 @@
 require "test_helper"
-require "minitest/mock"
 
 class ActivitiesControllerTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   setup do
-    @clerk_user = clerk_user_record("user_clerk_activities_test", "activities@example.com")
+    @clerk_user = build_clerk_user("user_clerk_activities_test", "activities@example.com")
     @user = User.create!(
       email: "activities@example.com",
       clerk_user_id: @clerk_user.id,
       name: "テスト勇者"
     )
-    @game = Game.create!(user: @user, title: "冒険のゲーム", status: "未着手")
+    @game = Game.create!(user: @user, title: "冒険のゲーム", status: Game::STATUS_BACKLOG)
     21.times do |index|
       Activity.create!(
         user: @user,
         game: @game,
-        action_type: "started",
+        action_type: Activity::ACTION_STARTED,
         occurred_at: index.minutes.ago
       )
     end
@@ -38,12 +37,26 @@ class ActivitiesControllerTest < ActionDispatch::IntegrationTest
     assert_operator first_datetime, :>, last_datetime
   end
 
+  test "0以下の不正なページ番号が渡されても1ページ目として安全に表示する" do
+    with_clerk_session do
+      get activities_path(page: 0)
+    end
+    assert_response :success
+    assert_select "#activities .activity-message", count: 20
+
+    with_clerk_session do
+      get activities_path(page: -5)
+    end
+    assert_response :success
+    assert_select "#activities .activity-message", count: 20
+  end
+
   test "アクションごとにテーマ色とアイコンを表示する" do
     expected_themes = {
-      "cleared" => [ "yellow", "emoji_events", "を クリアした！" ],
-      "reviewed" => [ "green", "rate_review", "の レビューを かいた！" ],
-      "level_up" => [ "purple", "trending_up", "レベルが あがった！" ],
-      "trophy_unlocked" => [ "orange", "military_tech", "トロフィーを てにいれた！" ]
+      Activity::ACTION_CLEARED => [ "yellow", "emoji_events", "を クリアした！" ],
+      Activity::ACTION_REVIEWED => [ "green", "rate_review", "の レビューを かいた！" ],
+      Activity::ACTION_LEVEL_UP => [ "purple", "trending_up", "レベルが あがった！" ],
+      Activity::ACTION_TROPHY_UNLOCKED => [ "orange", "military_tech", "トロフィーを てにいれた！" ]
     }
     expected_themes.each_key do |action_type|
       Activity.create!(user: @user, game: @game, action_type: action_type, occurred_at: Time.current)
@@ -54,7 +67,7 @@ class ActivitiesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    expected_themes.each do |action_type, (color, icon, message)|
+    expected_themes.each do |_action_type, (color, icon, message)|
       assert_select ".activity-message--#{color} .activity-message-icon", text: icon
       assert_select ".activity-message--#{color} .activity-message-text", text: /#{Regexp.escape(message)}/
     end
@@ -70,30 +83,6 @@ class ActivitiesControllerTest < ActionDispatch::IntegrationTest
     assert_select 'turbo-stream[action="replace"][target="load-more-container"]' do
       assert_select "#load-more-container"
       assert_select "a", count: 0
-    end
-  end
-
-  private
-
-  def clerk_user_record(id, email)
-    email_address_id = "email_#{id}"
-    Struct.new(:id, :primary_email_address_id, :email_addresses).new(
-      id,
-      email_address_id,
-      [ Struct.new(:id, :email_address).new(email_address_id, email) ]
-    )
-  end
-
-  def with_clerk_session
-    proxy = Struct.new(:user?, :user).new(true, @clerk_user)
-    resolver = Object.new
-    resolver.define_singleton_method(:resolve) do |env|
-      env["clerk"] = proxy
-      [ nil, {}, [] ]
-    end
-
-    Clerk::AuthenticateRequest.stub(:new, ->(_context) { resolver }) do
-      yield
     end
   end
 end

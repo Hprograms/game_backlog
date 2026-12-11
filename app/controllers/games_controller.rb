@@ -1,159 +1,199 @@
+# ゲームのCRUD・IGDB検索・タイマー記録のリクエストを受け付けるコントローラー
+# 保存や経験値・トロフィー計算の詳細は Games::SaveService / Games::TimerRecorder に委譲する
 class GamesController < ApplicationController
-  before_action :set_game, only: [ :show, :edit, :update, :destroy, :destroy_image ]
-  before_action :set_timer_game, only: :timer_update
+  before_action :set_game, only: [ :show, :edit, :update, :destroy ]
+  before_action :set_timer_game, only: [ :timer_update ]
 
+  # 登録済みゲーム一覧と進捗サマリーを表示する
   def index
     load_index_data(params[:status])
   end
 
+  # ゲーム詳細画面を表示する
   def show
   end
 
+  # ゲーム新規登録フォームを表示する
   def new
-    @game = current_app_user.games.build
+    @game = current_user.games.build
   end
 
+  # ゲームを新規登録し、獲得した報酬があればセッションへ保存して詳細画面へ遷移する
   def create
-    @game = current_app_user.games.build(game_params)
-    if @game.description.present? && @game.description !~ /[\p{Hiragana}\p{Katakana}\p{Han}]/
-      original_description = @game.description
-      @game.description = IgdbApiService.translate_text(original_description).presence || original_description
-    end
+    save_result = Games::SaveService.new.create(
+      user: current_user,
+      attributes: game_params,
+      igdb_image_url: params[:igdb_image_url],
+      has_uploaded_image: uploaded_image_present?
+    )
+    @game = save_result.game
 
-    @previous_level = current_app_user.level
-    @previous_exp = current_app_user.exp
-    if @game.save
-      if @game.earned_exp_results.present?
-        current_app_user.reload
-        session[:exp_result_data] = {
-          game_title: @game.title,
-          previous_level: @previous_level,
-          previous_exp: @previous_exp,
-          new_level: current_app_user.level,
-          new_exp: current_app_user.exp,
-          results: @game.earned_exp_results
-        }
-      end
-      if @game.newly_unlocked_trophies.present?
-        session[:unlocked_trophies_data] = @game.newly_unlocked_trophies.map do |trophy|
-          { name: trophy.name, code: trophy.code, description: trophy.description }
-        end
-      end
-      attach_igdb_image
+    if save_result.success?
+      store_reward_session_data(save_result)
       redirect_to @game, notice: "ゲームを保存しました。"
     else
       render :new, status: :unprocessable_entity
     end
   end
 
+  # ゲーム編集フォームを表示する
   def edit
   end
 
+  # ゲーム情報を更新し、獲得した報酬があればセッションへ保存して詳細画面へ遷移する
   def update
-    @previous_level = current_app_user.level
-    @previous_exp = current_app_user.exp
-    if @game.update(game_params)
-      if @game.earned_exp_results.present?
-        current_app_user.reload
-        session[:exp_result_data] = {
-          game_title: @game.title,
-          previous_level: @previous_level,
-          previous_exp: @previous_exp,
-          new_level: current_app_user.level,
-          new_exp: current_app_user.exp,
-          results: @game.earned_exp_results
-        }
-      end
-      if @game.newly_unlocked_trophies.present?
-        session[:unlocked_trophies_data] = @game.newly_unlocked_trophies.map do |trophy|
-          { name: trophy.name, code: trophy.code, description: trophy.description }
-        end
-      end
-      attach_igdb_image
+    save_result = Games::SaveService.new.update(
+      user: current_user,
+      game: @game,
+      attributes: game_params,
+      igdb_image_url: params[:igdb_image_url],
+      has_uploaded_image: uploaded_image_present?
+    )
+
+    if save_result.success?
+      store_reward_session_data(save_result)
       redirect_to @game, notice: "ゲームを保存しました。"
     else
       render :edit, status: :unprocessable_entity
     end
   end
 
+  # ゲームを削除して一覧画面へ戻る
   def destroy
     @game.destroy
     redirect_to games_path, notice: "削除しました！"
   end
 
-  def destroy_image
-    @game.image.purge if @game.image.attached?
-    redirect_to edit_game_path(@game), notice: "画像を削除しました！"
-  end
-
+  # フォームのサジェスト用にIGDB APIからゲーム候補を検索してJSONで返す
   def search
-    render json: params[:query].present? ? IgdbApiService.search(params[:query]) : []
+    if params[:query].present?
+      results = External::IgdbClient.new.search(params[:query])
+    else
+      results = []
+    end
+
+    render json: results
   end
 
+  # プレイタイマーの計測結果を反映し、Turbo Streamで一覧とリザルトモーダルを更新する
   def timer_update
-    begin
-      play_time_minutes = Integer(params[:play_time_minutes])
-    rescue ArgumentError, TypeError
-      return head :unprocessable_entity
+    timer_result = Games::TimerRecorder.new.call(
+      user: current_user,
+      game: @game,
+      play_time_minutes: params[:play_time_minutes],
+      status: params[:status]
+    )
+
+    unless timer_result.success?
+      if timer_result.error_message.present?
+        return render plain: timer_result.error_message, status: :unprocessable_entity
+      else
+        return head :unprocessable_entity
+      end
     end
 
-    status = params[:status]
+    @previous_level = timer_result.previous_level
+    @previous_exp = timer_result.previous_exp
+    @new_level = timer_result.new_level
+    @new_exp = timer_result.new_exp
+    @earned_exp_results = timer_result.earned_exp_results
+    @newly_unlocked_trophies = timer_result.newly_unlocked_trophies
 
-    unless play_time_minutes >= 0 &&
-        (status.blank? || %w[backlog playing cleared 未着手 プレイ中 クリア済].include?(status))
-      return head :unprocessable_entity
-    end
-
-    @previous_level = current_app_user.level
-    @previous_exp = current_app_user.exp
-    @game.play_time = (@game.play_time || 0) + play_time_minutes
-    @game.status = "クリア済" if %w[cleared クリア済].include?(status)
-    @game.used_timer = true
-
-    unless @game.save
-      return render plain: @game.errors.full_messages.to_sentence, status: :unprocessable_entity
-    end
-
-    @new_level = current_app_user.reload.level
-    @new_exp = current_app_user.exp
-    @newly_unlocked_trophies = @game.newly_unlocked_trophies
     load_index_data(params[:filter_status])
     render :exp_result, formats: :turbo_stream
   end
 
-
   private
 
+  # 一覧画面用のゲームリストとステータス別集計値を1回のGROUP BYクエリで取得する
   def load_index_data(status)
-    games = current_app_user.games.with_attached_image.order(created_at: :desc)
+    user_games = current_user.games.with_attached_image.order(created_at: :desc)
     @filter_status = status
-    @games = status.present? ? games.where(status: status) : games
-    @total_count = current_app_user.games.count
-    @cleared_count = current_app_user.games.where(status: "クリア済").count
-    @playing_count = current_app_user.games.where(status: "プレイ中").count
-    @unplayed_count = current_app_user.games.where(status: "未着手").count
-    @clear_rate = @total_count.positive? ? (@cleared_count * 100 / @total_count) : 0
+
+    if status.present?
+      @games = user_games.where(status: status)
+    else
+      @games = user_games
+    end
+
+    counts_by_status = current_user.games.group(:status).count
+    @cleared_count = counts_by_status.fetch(Game::STATUS_CLEARED, 0)
+    @playing_count = counts_by_status.fetch(Game::STATUS_PLAYING, 0)
+    @unplayed_count = counts_by_status.fetch(Game::STATUS_BACKLOG, 0)
+    @total_count = counts_by_status.values.sum
+
+    if @total_count.positive?
+      @clear_rate = (@cleared_count * 100) / @total_count
+    else
+      @clear_rate = 0
+    end
   end
 
-  def set_timer_game
-    @game = current_app_user.games.find_by(id: params[:id])
-    head :not_found unless @game
-  end
+  # リダイレクト後の画面で経験値・トロフィー獲得モーダルを出すためにセッションへ保存する
+  def store_reward_session_data(save_result)
+    if save_result.earned_exp_results.present?
+      session[:exp_result_data] = {
+        game_id: save_result.game.id,
+        game_title: save_result.game.title,
+        previous_level: save_result.previous_level,
+        previous_exp: save_result.previous_exp,
+        new_level: save_result.new_level,
+        new_exp: save_result.new_exp,
+        results: save_result.earned_exp_results
+      }
+    end
 
-  def set_game
-      @game = current_app_user.games.find_by(id: params[:id])
-      if @game.nil?
-        redirect_to games_path, alert: "ゲームが見つかりません"
+    if save_result.newly_unlocked_trophies.present?
+      session[:unlocked_trophies_data] = save_result.newly_unlocked_trophies.map do |trophy|
+        {
+          name: trophy.name,
+          code: trophy.code,
+          description: trophy.description
+        }
       end
+    end
   end
 
+  # ユーザー自身のゲームを取得する（見つからない場合は一覧画面へ戻す）
+  def set_game
+    @game = current_user.games.find_by(id: params[:id])
+    if @game.nil?
+      redirect_to games_path, alert: "ゲームが見つかりません"
+    end
+  end
+
+  # タイマーAPI用にユーザー自身のゲームを取得する（見つからない場合は404を返す）
+  def set_timer_game
+    @game = current_user.games.find_by(id: params[:id])
+    if @game.nil?
+      head :not_found
+    end
+  end
+
+  # フォームから画像ファイルが直接アップロードされているかを判定する
+  def uploaded_image_present?
+    params.dig(:game, :image).present?
+  end
+
+  # 許可するゲームパラメータを定義する
   def game_params
-    params.require(:game).permit(:title, :platform, :genre, :status, :memo, :rating, :purchased_at, :image, :play_time, :play_time_hours, :play_time_minutes, :played_at, :started_at, :finished_at, :igdb_rating, :developer, :description)
-  end
-
-  def attach_igdb_image
-    return if params.dig(:game, :image).present?
-
-    IgdbApiService.attach_cover_image(@game, params[:igdb_image_url]) if params[:igdb_image_url].present?
+    params.require(:game).permit(
+      :title,
+      :platform,
+      :genre,
+      :status,
+      :memo,
+      :rating,
+      :purchased_at,
+      :image,
+      :play_time,
+      :play_time_hours,
+      :play_time_minutes,
+      :started_at,
+      :finished_at,
+      :igdb_rating,
+      :developer,
+      :description
+    )
   end
 end

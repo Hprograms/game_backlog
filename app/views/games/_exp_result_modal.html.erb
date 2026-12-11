@@ -1,5 +1,5 @@
-<% previous_progress = level_progress(User.new(level: previous_level, exp: previous_exp)) %>
-<% new_progress = level_progress(User.new(level: new_level, exp: new_exp)) %>
+<% previous_progress = level_progress_for(level: previous_level, exp: previous_exp) %>
+<% new_progress = level_progress_for(level: new_level, exp: new_exp) %>
 <% total_earned_exp = earned_exp_results.sum { |result| result[:exp].to_i } %>
 
 <div class="exp-result-overlay" data-controller="exp-result"
@@ -21,8 +21,7 @@
     </h2>
 
     <div class="exp-result-game-info">
-      <% game = current_app_user.games.find_by(title: game_title) %>
-      <% if game&.image&.attached? %>
+      <% if game.present? && game.image.attached? %>
         <%= image_tag game.image, class: "exp-result-poster", alt: game_title %>
       <% else %>
         <div class="exp-result-poster-placeholder">

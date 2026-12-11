@@ -52,11 +52,11 @@
       <div class="row g-3 mb-3">
         <div class="col-sm-6">
           <%= f.label :platform, "プラットフォーム", class: "modern-label" %>
-          <%= f.select :platform, ["Switch", "PS5", "PS4", "Xbox", "PC", "その他"], { include_blank: "選択してください" }, class: "form-select modern-input", data: { game_form_target: "platform" } %>
+          <%= f.select :platform, Game::PLATFORMS, { include_blank: "選択してください" }, class: "form-select modern-input", data: { game_form_target: "platform" } %>
         </div>
         <div class="col-sm-6">
           <%= f.label :genre, "ジャンル", class: "modern-label" %>
-          <%= f.select :genre, ["RPG", "アクション", "アドベンチャー", "シミュレーション", "スポーツ", "その他"], { include_blank: "選択してください" }, class: "form-select modern-input", data: { game_form_target: "genre" } %>
+          <%= f.select :genre, Game::GENRES, { include_blank: "選択してください" }, class: "form-select modern-input", data: { game_form_target: "genre" } %>
         </div>
       </div>
 

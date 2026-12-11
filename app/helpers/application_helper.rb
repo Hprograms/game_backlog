@@ -1,17 +1,16 @@
+# 全画面で共通して使うビュー用ヘルパー
 module ApplicationHelper
+  # Userオブジェクトから現在レベル内の経験値進捗情報を計算して返す
   def level_progress(user)
-    level_exp_required = user.exp_required_for_next_level
-    total_exp_at_level_start = user.total_exp_required_for_level(user.level)
-    exp_into_level = (user.exp - total_exp_at_level_start).clamp(0, level_exp_required)
-
-    {
-      percentage: (exp_into_level * 100.0 / level_exp_required).round,
-      current_exp: exp_into_level,
-      required_exp: level_exp_required,
-      remaining_exp: level_exp_required - exp_into_level
-    }
+    level_progress_for(level: user.level, exp: user.exp)
   end
 
+  # レベルと累計経験値から現在レベル内の経験値進捗情報を計算して返す
+  def level_progress_for(level:, exp:)
+    Gamification::LevelCalculator.new.progress(level: level, exp: exp)
+  end
+
+  # ClerkJSを読み込むためのフロントエンドAPI URLを公開鍵から復号して返す
   def clerk_frontend_api_url
     publishable_key = Clerk.configuration.publishable_key
     unless publishable_key.present? && Clerk::Utils.valid_publishable_key?(publishable_key)

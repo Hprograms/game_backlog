@@ -8,7 +8,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select '[data-controller="clerk-auth"]' do
       assert_select '[data-clerk-auth-target="signIn"]'
       assert_select '[data-clerk-auth-sign-in-url-value="/"]'
-      assert_select '[data-clerk-auth-sign-up-url-value="/"]'
+      assert_select '[data-clerk-auth-sign-up-url-value="/?mode=signup"]'
       assert_select '[data-clerk-auth-redirect-url-value="/games"]'
     end
     assert_select 'img[alt="ツミクエスト"]'

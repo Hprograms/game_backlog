@@ -1,11 +1,10 @@
 require "test_helper"
-require "minitest/mock"
 
 class ProfilesControllerTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   setup do
-    @clerk_user = clerk_user_record("user_clerk_profiles_test", "profiles@example.com")
+    @clerk_user = build_clerk_user("user_clerk_profiles_test", "profiles@example.com")
     @user = User.create!(
       email: "profiles@example.com",
       clerk_user_id: @clerk_user.id
@@ -48,37 +47,14 @@ class ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "冒険の書に 名前を 刻んだ！", flash[:notice]
   end
 
-  test "15文字を超える名前は保存せず設定画面を再表示する" do
+  test "15文字を超える名前は保存せず設定画面をナビバーなしで再表示する" do
     with_clerk_session do
       patch profile_path, params: { user: { name: "あ" * 16 } }
     end
 
     assert_response :unprocessable_entity
     assert_nil @user.reload.name
+    assert_select "nav.navbar", count: 0
     assert_select ".profile-setup-errors"
-  end
-
-  private
-
-  def clerk_user_record(id, email)
-    email_address_id = "email_#{id}"
-    Struct.new(:id, :primary_email_address_id, :email_addresses).new(
-      id,
-      email_address_id,
-      [ Struct.new(:id, :email_address).new(email_address_id, email) ]
-    )
-  end
-
-  def with_clerk_session
-    proxy = Struct.new(:user?, :user).new(true, @clerk_user)
-    resolver = Object.new
-    resolver.define_singleton_method(:resolve) do |env|
-      env["clerk"] = proxy
-      [ nil, {}, [] ]
-    end
-
-    Clerk::AuthenticateRequest.stub(:new, ->(_context) { resolver }) do
-      yield
-    end
   end
 end

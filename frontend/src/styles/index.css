@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/*
+ * ツミクエスト共通スタイル（Tailwind CSS v4 ベース）
+ * 基本的な装飾は各コンポーネントのTailwindクラスで行い、
+ * ここではフォント定義・ドット絵描画・モーダル用キーフレームのみ定義する。
+ */
+
+@theme {
+  --color-navy-dark: #0f172a;
+  --color-cyan-accent: #00e5ff;
+  --font-dot: "DotGothic16", sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: #0f172a;
+    color: #f8fafc;
+    min-height: 100vh;
+  }
+
+  input[type="date"] {
+    color-scheme: dark;
+  }
+}
+
+.font-dot {
+  font-family: "DotGothic16", sans-serif;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+/* モーダル・レベルアップ演出用アニメーション */
+@keyframes overlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stampPop {
+  0% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes crackerPopLeft {
+  0% {
+    opacity: 0;
+    transform: translate(20px, 30px) scale(0.4) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(10deg);
+  }
+}
+
+@keyframes crackerPopRight {
+  0% {
+    opacity: 0;
+    transform: translate(-20px, 30px) scaleX(-1) scale(0.4) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scaleX(-1) scale(1) rotate(10deg);
+  }
+}
+
+.animate-overlay-in {
+  animation: overlayFadeIn 0.25s ease-out;
+}
+
+.animate-modal-in {
+  animation: modalPopIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-stamp-in {
+  animation: stampPop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+.animate-cracker-left {
+  animation: crackerPopLeft 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+.animate-cracker-right {
+  animation: crackerPopRight 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}

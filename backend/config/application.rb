@@ -9,7 +9,7 @@ Bundler.require(*Rails.groups)
 require "clerk/rails"
 require "clerk/authenticatable"
 
-module GameBacklog
+module TsumiQuest
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.0

@@ -1,16 +1,21 @@
-# 1〜4行目の既存の aws_route53_zone ブロックはそのまま残す
+# ==========================================
+# DNS 設定（Amazon Route 53）
+# 公開ドメイン（tsumiquest.com）を CloudFront へ、オリジンドメインを ECS へ紐づける
+# ==========================================
+
+# ツミクエストのホストゾーン（誤削除防止のため prevent_destroy を有効化）
 resource "aws_route53_zone" "main" {
-  name = "tsumiquest.com"
+  name = var.domain_name
 
   lifecycle {
     prevent_destroy = true
   }
 }
 
-# 公開ドメイン -> CloudFront へ向ける（古い app 定義は削除してこちらに差し替え）
+# 公開ドメイン（tsumiquest.com）→ アプリ配信用 CloudFront への ALIAS レコード
 resource "aws_route53_record" "app" {
   zone_id = aws_route53_zone.main.zone_id
-  name    = "tsumiquest.com"
+  name    = var.domain_name
   type    = "A"
 
   alias {
@@ -20,10 +25,12 @@ resource "aws_route53_record" "app" {
   }
 }
 
-# CloudFrontのオリジン用 -> GitHub Actionsが最新Fargate IPで上書きする
+# CloudFront → ECS Fargate 用のオリジン A レコード（origin.tsumiquest.com）
+# Fargate タスク起動ごとにパブリック IP が変わるため、GitHub Actions が最新 IP で UPSERT する
+# Terraform 適用時に GitHub Actions が更新した IP を上書きしないよう ignore_changes を設定
 resource "aws_route53_record" "origin" {
   zone_id = aws_route53_zone.main.zone_id
-  name    = "origin.tsumiquest.com"
+  name    = local.origin_domain_name
   type    = "A"
   ttl     = 60
   records = ["127.0.0.1"]

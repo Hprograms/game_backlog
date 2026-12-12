@@ -1,20 +1,25 @@
 # ==========================================
-# 1. Amazon SNS トピック
+# システム監視・アラート通知基盤（CloudWatch + SNS）
+# Rails の 500 エラーや ECS の高負荷を検知し、SNS 経由で Discord 通知 Lambda を起動する
 # ==========================================
+
+# ------------------------------------------
+# 1. Amazon SNS トピック
+# ------------------------------------------
 resource "aws_sns_topic" "alerts" {
-  name = "tsumiquest-alerts-topic"
+  name = "${local.project_name}-alerts-topic"
 
   tags = {
-    Name = "tsumiquest-alerts-topic"
+    Name = "${local.project_name}-alerts-topic"
   }
 }
 
-# ==========================================
-# 2. アプリケーションエラー監視 (CloudWatch Logs)
-# ==========================================
-# Railsログに「Completed 500」または「FATAL」が出力されたらカウントするフィルター
+# ------------------------------------------
+# 2. アプリケーションエラー監視（CloudWatch Logs）
+# ------------------------------------------
+# Rails ログに「Completed 500」または「FATAL」が出力されたらカウントするフィルター
 resource "aws_cloudwatch_log_metric_filter" "rails_500_error" {
-  name           = "tsumiquest-rails-500-error"
+  name           = "${local.project_name}-rails-500-error"
   pattern        = "?\"Completed 500\" ?\"FATAL\""
   log_group_name = aws_cloudwatch_log_group.ecs.name
 
@@ -25,9 +30,9 @@ resource "aws_cloudwatch_log_metric_filter" "rails_500_error" {
   }
 }
 
-# 5分間に1回でも500エラーが発生したらアラーム発火
+# 5分間に1回でも500エラーが発生したらアラーム発火（復旧時は OK 通知を送信）
 resource "aws_cloudwatch_metric_alarm" "rails_500_error" {
-  alarm_name          = "tsumiquest-rails-500-error-alarm"
+  alarm_name          = "${local.project_name}-rails-500-error-alarm"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
   metric_name         = "Rails500ErrorCount"
@@ -42,12 +47,12 @@ resource "aws_cloudwatch_metric_alarm" "rails_500_error" {
   ok_actions    = [aws_sns_topic.alerts.arn]
 }
 
-# ==========================================
-# 3. インフラリソース監視 (ECS CPU / メモリ)
-# ==========================================
-# ECS CPU使用率が85%を超えた状態が5分間続いたらアラーム発火
+# ------------------------------------------
+# 3. インフラリソース監視（ECS CPU / メモリ）
+# ------------------------------------------
+# ECS CPU 使用率が 85% を超えた状態が5分間続いたらアラーム発火
 resource "aws_cloudwatch_metric_alarm" "ecs_high_cpu" {
-  alarm_name          = "tsumiquest-ecs-high-cpu-alarm"
+  alarm_name          = "${local.project_name}-ecs-high-cpu-alarm"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1
   metric_name         = "CPUUtilization"
@@ -59,17 +64,17 @@ resource "aws_cloudwatch_metric_alarm" "ecs_high_cpu" {
   treat_missing_data  = "notBreaching"
 
   dimensions = {
-    ClusterName = "tsumiquest-ecs"
-    ServiceName = "tsumiquest-ecs-service"
+    ClusterName = aws_ecs_cluster.main.name
+    ServiceName = aws_ecs_service.app.name
   }
 
   alarm_actions = [aws_sns_topic.alerts.arn]
   ok_actions    = [aws_sns_topic.alerts.arn]
 }
 
-# ECS メモリ使用率が85%を超えた状態が5分間続いたらアラーム発火
+# ECS メモリ使用率が 85% を超えた状態が5分間続いたらアラーム発火
 resource "aws_cloudwatch_metric_alarm" "ecs_high_memory" {
-  alarm_name          = "tsumiquest-ecs-high-memory-alarm"
+  alarm_name          = "${local.project_name}-ecs-high-memory-alarm"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1
   metric_name         = "MemoryUtilization"
@@ -81,8 +86,8 @@ resource "aws_cloudwatch_metric_alarm" "ecs_high_memory" {
   treat_missing_data  = "notBreaching"
 
   dimensions = {
-    ClusterName = "tsumiquest-ecs"
-    ServiceName = "tsumiquest-ecs-service"
+    ClusterName = aws_ecs_cluster.main.name
+    ServiceName = aws_ecs_service.app.name
   }
 
   alarm_actions = [aws_sns_topic.alerts.arn]

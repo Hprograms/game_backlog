@@ -68,8 +68,9 @@ jobs:
       - name: Run RuboCop
         run: bundle exec rubocop app/controllers app/models app/services app/serializers test/controllers test/services test/support
 
+      # テスト DB に seeds.rb を流さないよう db:prepare ではなく db:create + db:schema:load を使う
       - name: Prepare test database
-        run: bundle exec rails db:prepare
+        run: bundle exec rails db:create db:schema:load
 
       - name: Run Rails test suite
         run: bundle exec rails test

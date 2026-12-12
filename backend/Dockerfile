@@ -43,7 +43,7 @@ RUN bundle install && \
 COPY . .
 
 # Precompile bootsnap code for faster boot times
-RUN bundle exec bootsnap precompile app/ lib/
+RUN bundle exec bootsnap precompile app/
 
 # Adjust binfiles to be executable on Linux
 RUN chmod +x bin/* && \
@@ -63,7 +63,7 @@ COPY --from=build /rails /rails
 # Run and own only the runtime files as a non-root user for security
 RUN groupadd --system --gid 1000 rails && \
     useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash && \
-    chown -R rails:rails db log storage tmp
+    chown -R rails:rails db log tmp
 
 USER root
 RUN apt-get update -qq && apt-get install --no-install-recommends -y libcap2-bin \

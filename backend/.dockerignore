@@ -24,17 +24,9 @@
 /tmp/pids/*
 !/tmp/pids/.keep
 
-# Ignore storage (uploaded files in development and any SQLite databases).
-/storage/*
-!/storage/.keep
+# Ignore temporary test storage, but keep the directory.
 /tmp/storage/*
 !/tmp/storage/.keep
-
-# Ignore assets.
-/node_modules/
-/app/assets/builds/*
-!/app/assets/builds/.keep
-/public/assets
 
 # Ignore CI service files.
 /.github

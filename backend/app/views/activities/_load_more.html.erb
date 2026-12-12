@@ -1,8 +1,0 @@
-<div id="load-more-container">
-  <% if next_page %>
-    <%= link_to "▼ ぼうけんのつづきをよむ",
-      activities_path(page: next_page),
-      data: { turbo_stream: true },
-      class: "activities-load-more" %>
-  <% end %>
-</div>

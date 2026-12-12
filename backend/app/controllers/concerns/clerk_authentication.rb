@@ -6,9 +6,6 @@ module ClerkAuthentication
     include Clerk::Authenticatable
 
     before_action :authenticate_clerk_user!
-    before_action :require_name_setup
-
-    helper_method :clerk_authenticated?, :current_clerk_user, :current_user
   end
 
   # 現在のリクエストがClerkでログイン済みかを返す
@@ -44,26 +41,12 @@ module ClerkAuthentication
 
   private
 
-  # 初回ログイン時など、勇者名（name）が未設定のユーザーを名前設定画面へ誘導する
-  def require_name_setup
-    if current_user.present? && current_user.name.blank?
-      redirect_to edit_profile_path
-    end
-  end
-
-  # 未ログインユーザーのアクセスを制限する（HTMLはトップへ誘導、API/JSONは401を返す）
+  # 未ログインユーザーのAPIアクセスを拒否し、401 UnauthorizedをJSONで返す
   def authenticate_clerk_user!
     if clerk_authenticated?
       return
     end
 
-    respond_to do |format|
-      format.html do
-        redirect_to root_path, alert: "このページを表示するにはログインしてください"
-      end
-      format.any do
-        head :unauthorized
-      end
-    end
+    render json: { error: "ログインしてください。" }, status: :unauthorized
   end
 end

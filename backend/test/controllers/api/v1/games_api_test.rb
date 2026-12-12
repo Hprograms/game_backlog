@@ -113,6 +113,94 @@ module Api
 
         assert_response :no_content
       end
+
+      test "10本目のクリア済みゲーム登録時にclear_10トロフィーを返す" do
+        Trophy.create!(code: "clear_10", name: "十番勝負", description: "ゲームを10本クリアした")
+        8.times do |index|
+          @user.games.create!(title: "Cleared game #{index}", status: Game::STATUS_BACKLOG)
+        end
+        @user.games.update_all(status: Game::STATUS_CLEARED)
+        @user.unlock_trophies!
+
+        with_clerk_session do
+          post api_v1_games_path, params: {
+            game: { title: "Tenth cleared game", status: Game::STATUS_CLEARED }
+          }, as: :json
+        end
+
+        assert_response :created
+        unlocked_codes = response.parsed_body["unlocked_trophies"].map { |trophy| trophy["code"] }
+        assert_equal [ "clear_10" ], unlocked_codes
+      end
+
+      test "クリア済みゲームのジャンル変更で5本目のRPGトロフィーを返す" do
+        Trophy.create!(code: "genre_rpg_5", name: "ロールプレイヤー", description: "RPGを5本クリアした証")
+        4.times do |index|
+          @user.games.create!(title: "RPG #{index}", genre: "RPG", status: Game::STATUS_BACKLOG)
+        end
+        @user.games.where(genre: "RPG").update_all(status: Game::STATUS_CLEARED)
+        @game.update_columns(status: Game::STATUS_CLEARED)
+        @user.unlock_trophies!(@game)
+
+        with_clerk_session do
+          patch api_v1_game_path(@game), params: { game: { genre: "RPG" } }, as: :json
+        end
+
+        assert_response :success
+        unlocked_codes = response.parsed_body["unlocked_trophies"].map { |trophy| trophy["code"] }
+        assert_equal [ "genre_rpg_5" ], unlocked_codes
+      end
+
+      test "IGDB画像添付の追加保存後も新規RPGトロフィー配列を維持する" do
+        Trophy.create!(code: "genre_rpg_5", name: "ロールプレイヤー", description: "RPGを5本クリアした証")
+        4.times do |index|
+          @user.games.create!(title: "RPG #{index}", genre: "RPG", status: Game::STATUS_BACKLOG)
+        end
+        @user.games.where(genre: "RPG").update_all(status: Game::STATUS_CLEARED)
+        @user.unlock_trophies!(@game)
+
+        fake_client = Object.new
+        fake_client.define_singleton_method(:attach_cover_image) { |game, _url| game.save! }
+
+        External::IgdbClient.stub(:new, fake_client) do
+          with_clerk_session do
+            post api_v1_games_path, params: {
+              game: { title: "Final Fantasy X", genre: "RPG", status: Game::STATUS_CLEARED },
+              igdb_image_url: "https://images.igdb.com/cover.jpg"
+            }, as: :json
+          end
+        end
+
+        assert_response :created
+        unlocked_codes = response.parsed_body["unlocked_trophies"].map { |trophy| trophy["code"] }
+        assert_equal [ "genre_rpg_5" ], unlocked_codes
+      end
+
+      test "タイマー記録APIで0分・1分（最低1EXP）・不正値を正しく処理する" do
+        with_clerk_session do
+          post timer_update_api_v1_game_path(@game), params: { play_time_minutes: 0 }, as: :json
+        end
+        assert_response :success
+        assert_equal 0, response.parsed_body["exp_result"]["new_exp"]
+        assert_equal [], response.parsed_body["exp_result"]["results"]
+
+        with_clerk_session do
+          post timer_update_api_v1_game_path(@game), params: { play_time_minutes: 1 }, as: :json
+        end
+        assert_response :success
+        assert_equal Game::STATUS_PLAYING, @game.reload.status
+        assert_equal 3, @user.reload.exp
+
+        with_clerk_session do
+          post timer_update_api_v1_game_path(@game), params: { play_time_minutes: -1 }, as: :json
+        end
+        assert_response :unprocessable_entity
+
+        with_clerk_session do
+          post timer_update_api_v1_game_path(@game), params: { play_time_minutes: "invalid" }, as: :json
+        end
+        assert_response :unprocessable_entity
+      end
     end
   end
 end

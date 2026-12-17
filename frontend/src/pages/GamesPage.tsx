@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { useAuth } from "@clerk/clerk-react"
 import { useTimer } from "../app/providers/TimerProvider"
@@ -33,19 +33,25 @@ export function GamesPage() {
   const locationState = location.state as GamesPageLocationState | null
   const [notice, setNotice] = useState<string | null>(locationState?.notice || null)
   const [error, setError] = useState<string | null>(null)
-  const [games, setGames] = useState<GameItem[]>([])
+  // タブ切り替え時にローディングで画面がちらつかないよう、全件を保持してクライアント側で絞り込む
+  const [allGames, setAllGames] = useState<GameItem[]>([])
   const [stats, setStats] = useState<GameStats>(EMPTY_STATS)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true)
+  const hasLoadedOnceRef = useRef<boolean>(false)
 
   const currentStatus = searchParams.get("status") || ""
 
+  // 全ステータスのゲーム一覧と統計を取得する（2回目以降は一覧を消さずバックグラウンド更新する）
   const loadGames = useCallback(async () => {
-    setIsLoading(true)
+    if (!hasLoadedOnceRef.current) {
+      setIsInitialLoading(true)
+    }
     setError(null)
     try {
-      const response = await fetchGames(currentStatus, getToken)
-      setGames(response.games)
+      const response = await fetchGames("", getToken)
+      setAllGames(response.games)
       setStats(response.stats)
+      hasLoadedOnceRef.current = true
     } catch (caughtError) {
       if (caughtError instanceof Error) {
         setError(caughtError.message)
@@ -53,14 +59,23 @@ export function GamesPage() {
         setError("ゲーム一覧の読み込みに失敗しました。")
       }
     } finally {
-      setIsLoading(false)
+      setIsInitialLoading(false)
     }
-  }, [currentStatus, getToken])
+  }, [getToken])
 
-  // 絞り込み変更時およびタイマー保存完了時にゲーム一覧を再取得する
+  // 初回表示時およびタイマー保存完了時にゲーム一覧を取得する（タブ切り替えでは再取得しない）
   useEffect(() => {
     void loadGames()
   }, [loadGames, lastSavedRevision])
+
+  // 選択中のステータスタブに応じて表示対象を即座に絞り込む
+  const filteredGames = useMemo(() => {
+    if (!currentStatus) {
+      return allGames
+    }
+
+    return allGames.filter((game) => game.status === currentStatus)
+  }, [allGames, currentStatus])
 
   function handleChangeFilter(nextStatus: string) {
     if (nextStatus) {
@@ -109,7 +124,7 @@ export function GamesPage() {
 
   let gamesListContent = (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-      {games.map((game) => (
+      {filteredGames.map((game) => (
         <GameCard
           key={game.id}
           game={game}
@@ -121,9 +136,9 @@ export function GamesPage() {
     </div>
   )
 
-  if (isLoading) {
+  if (isInitialLoading) {
     gamesListContent = <LoadingSpinner message="ゲーム棚を読み込み中..." />
-  } else if (games.length === 0) {
+  } else if (filteredGames.length === 0) {
     gamesListContent = (
       <div className="rounded-xl border border-white/10 bg-slate-800/85 px-6 py-16 text-center shadow-xl">
         <span className="material-symbols-outlined mb-3 text-6xl text-slate-500 opacity-50">

@@ -10,6 +10,7 @@ import {
 } from "../features/games/components/GameForm"
 import type { GameFormValues } from "../features/games/types/gameForm"
 import { ApiError } from "../lib/apiClient"
+import { upsertCachedGame } from "../lib/pageCache"
 
 // 新しいゲームを登録する画面
 
@@ -29,6 +30,7 @@ export function GameCreatePage() {
     try {
       const response = await createGame(values, getToken)
       setUser(response.user)
+      upsertCachedGame(response.game)
 
       showRewards({
         expResult: response.exp_result,

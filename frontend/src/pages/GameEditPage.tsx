@@ -9,6 +9,7 @@ import { fetchGame, updateGame } from "../features/games/api/gamesApi"
 import { GameForm } from "../features/games/components/GameForm"
 import type { GameFormValues } from "../features/games/types/gameForm"
 import { ApiError } from "../lib/apiClient"
+import { getCachedGame, upsertCachedGame } from "../lib/pageCache"
 import type { GameItem } from "../types/models"
 
 // 既存ゲームのステータス・プレイ記録・メモを編集する画面
@@ -57,8 +58,14 @@ export function GameEditPage() {
   const { showRewards } = useRewardModals()
   const navigate = useNavigate()
 
-  const [game, setGame] = useState<GameItem | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+  const initialGameId = Number(id)
+  let initialCachedGame: GameItem | null = null
+  if (Number.isInteger(initialGameId) && initialGameId > 0) {
+    initialCachedGame = getCachedGame(initialGameId)
+  }
+
+  const [game, setGame] = useState<GameItem | null>(initialCachedGame)
+  const [isLoading, setIsLoading] = useState<boolean>(initialCachedGame === null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   const [submitErrors, setSubmitErrors] = useState<string[]>([])
@@ -71,6 +78,14 @@ export function GameEditPage() {
       return
     }
 
+    // 詳細画面や一覧画面から遷移した場合はキャッシュを使って即座にフォームを表示する
+    const cached = getCachedGame(gameId)
+    if (cached) {
+      setGame(cached)
+      setIsLoading(false)
+      return
+    }
+
     let isCancelled = false
 
     async function loadGame() {
@@ -79,6 +94,7 @@ export function GameEditPage() {
       try {
         const fetched = await fetchGame(gameId, getToken)
         if (!isCancelled) {
+          upsertCachedGame(fetched)
           setGame(fetched)
         }
       } catch (caughtError) {
@@ -113,6 +129,7 @@ export function GameEditPage() {
     try {
       const response = await updateGame(game.id, values, getToken)
       setUser(response.user)
+      upsertCachedGame(response.game)
 
       showRewards({
         expResult: response.exp_result,

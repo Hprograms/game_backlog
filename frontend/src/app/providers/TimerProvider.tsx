@@ -11,6 +11,7 @@ import { useAuth } from "@clerk/clerk-react"
 import { recordTimerSession } from "../../features/timer/api/recordTimerSession"
 import { FloatingTimerBar } from "../../features/timer/components/FloatingTimerBar"
 import { TimerPauseModal } from "../../features/timer/components/TimerPauseModal"
+import { upsertCachedGame } from "../../lib/pageCache"
 import { useCurrentUser } from "./CurrentUserProvider"
 import { useRewardModals } from "./RewardModalProvider"
 
@@ -161,6 +162,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       })
 
       setUser(response.user)
+      upsertCachedGame(response.game)
       setLastSavedRevision((previous) => previous + 1)
       resetTimerState()
 

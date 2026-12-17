@@ -11,6 +11,11 @@ import {
 import { deleteGame, fetchGame } from "../features/games/api/gamesApi"
 import { formatDotDate } from "../lib/formatDate"
 import { formatPlayTime } from "../lib/formatPlayTime"
+import {
+  getCachedGame,
+  removeCachedGame,
+  upsertCachedGame,
+} from "../lib/pageCache"
 import type { GameItem } from "../types/models"
 
 // ゲーム1本分の詳細情報・あらすじ・マイレコードを表示する詳細画面
@@ -40,11 +45,17 @@ export function GameDetailPage() {
   const navigate = useNavigate()
   const location = useLocation()
 
+  const initialGameId = Number(id)
+  let initialCachedGame: GameItem | null = null
+  if (Number.isInteger(initialGameId) && initialGameId > 0) {
+    initialCachedGame = getCachedGame(initialGameId)
+  }
+
   const locationState = location.state as GameDetailLocationState | null
   const [notice, setNotice] = useState<string | null>(locationState?.notice || null)
-  const [game, setGame] = useState<GameItem | null>(null)
+  const [game, setGame] = useState<GameItem | null>(initialCachedGame)
   const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [isLoading, setIsLoading] = useState<boolean>(initialCachedGame === null)
 
   useEffect(() => {
     const gameId = Number(id)
@@ -55,17 +66,24 @@ export function GameDetailPage() {
     }
 
     let isCancelled = false
+    const cached = getCachedGame(gameId)
+    if (cached) {
+      setGame(cached)
+      setIsLoading(false)
+    } else {
+      setIsLoading(true)
+    }
 
     async function loadDetail() {
-      setIsLoading(true)
       setError(null)
       try {
         const fetchedGame = await fetchGame(gameId, getToken)
         if (!isCancelled) {
+          upsertCachedGame(fetchedGame)
           setGame(fetchedGame)
         }
       } catch (caughtError) {
-        if (!isCancelled) {
+        if (!isCancelled && !cached) {
           if (caughtError instanceof Error) {
             setError(caughtError.message)
           } else {
@@ -97,6 +115,7 @@ export function GameDetailPage() {
 
     try {
       await deleteGame(game.id, getToken)
+      removeCachedGame(game.id)
       navigate("/games", { replace: true, state: { notice: "削除しました！" } })
     } catch (caughtError) {
       if (caughtError instanceof Error) {

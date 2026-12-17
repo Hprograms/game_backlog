@@ -8,6 +8,11 @@ import { GAME_STATUSES } from "../constants/gameOptions"
 import { deleteGame, fetchGames } from "../features/games/api/gamesApi"
 import { GameCard } from "../features/games/components/GameCard"
 import { GameStatsPanel } from "../features/games/components/GameStatsPanel"
+import {
+  getCachedGamesList,
+  removeCachedGame,
+  setCachedGamesList,
+} from "../lib/pageCache"
 import type { GameItem, GameStats } from "../types/models"
 
 // 登録済みゲームの棚一覧・ステータス絞り込み・統計HUDを表示するメイン画面
@@ -30,18 +35,29 @@ export function GamesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
 
+  // キャッシュがあれば即座に表示し、画面遷移・キャンセル戻り時のローディングちらつきを防ぐ
+  const initialCache = getCachedGamesList()
+  let initialGames: GameItem[] = []
+  let initialStats: GameStats = EMPTY_STATS
+  let initialLoading = true
+  if (initialCache) {
+    initialGames = initialCache.games
+    initialStats = initialCache.stats
+    initialLoading = false
+  }
+
   const locationState = location.state as GamesPageLocationState | null
   const [notice, setNotice] = useState<string | null>(locationState?.notice || null)
   const [error, setError] = useState<string | null>(null)
   // タブ切り替え時にローディングで画面がちらつかないよう、全件を保持してクライアント側で絞り込む
-  const [allGames, setAllGames] = useState<GameItem[]>([])
-  const [stats, setStats] = useState<GameStats>(EMPTY_STATS)
-  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true)
-  const hasLoadedOnceRef = useRef<boolean>(false)
+  const [allGames, setAllGames] = useState<GameItem[]>(initialGames)
+  const [stats, setStats] = useState<GameStats>(initialStats)
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(initialLoading)
+  const hasLoadedOnceRef = useRef<boolean>(initialCache !== null)
 
   const currentStatus = searchParams.get("status") || ""
 
-  // 全ステータスのゲーム一覧と統計を取得する（2回目以降は一覧を消さずバックグラウンド更新する）
+  // 全ステータスのゲーム一覧と統計を取得する（キャッシュ済み・2回目以降は一覧を消さず静かに最新化する）
   const loadGames = useCallback(async () => {
     if (!hasLoadedOnceRef.current) {
       setIsInitialLoading(true)
@@ -49,6 +65,7 @@ export function GamesPage() {
     setError(null)
     try {
       const response = await fetchGames("", getToken)
+      setCachedGamesList(response.games, response.stats)
       setAllGames(response.games)
       setStats(response.stats)
       hasLoadedOnceRef.current = true
@@ -101,6 +118,12 @@ export function GamesPage() {
 
     try {
       await deleteGame(game.id, getToken)
+      removeCachedGame(game.id)
+      const updatedCache = getCachedGamesList()
+      if (updatedCache) {
+        setAllGames(updatedCache.games)
+        setStats(updatedCache.stats)
+      }
       setNotice("削除しました！")
       await loadGames()
     } catch (caughtError) {

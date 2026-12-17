@@ -5,6 +5,10 @@ import { FlashAlert } from "../components/ui/FlashAlert"
 import { LoadingSpinner } from "../components/ui/LoadingSpinner"
 import { fetchActivities } from "../features/activities/api/fetchActivities"
 import { ActivityCard } from "../features/activities/components/ActivityCard"
+import {
+  getCachedActivitiesPage,
+  setCachedActivitiesPage,
+} from "../lib/pageCache"
 import type { ActivityItem } from "../types/models"
 
 // ユーザーのプレイ開始・クリア・レベルアップ履歴を時系列で表示する「冒険の書」画面
@@ -13,9 +17,20 @@ export function ActivitiesPage() {
   const { getToken } = useAuth()
   const { user } = useCurrentUser()
 
-  const [activities, setActivities] = useState<ActivityItem[]>([])
-  const [nextPage, setNextPage] = useState<number | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+  // キャッシュがあれば即座に表示し、画面遷移時のローディングちらつきを防ぐ
+  const initialCache = getCachedActivitiesPage()
+  let initialActivities: ActivityItem[] = []
+  let initialNextPage: number | null = null
+  let initialLoading = true
+  if (initialCache) {
+    initialActivities = initialCache.activities
+    initialNextPage = initialCache.nextPage
+    initialLoading = false
+  }
+
+  const [activities, setActivities] = useState<ActivityItem[]>(initialActivities)
+  const [nextPage, setNextPage] = useState<number | null>(initialNextPage)
+  const [isLoading, setIsLoading] = useState<boolean>(initialLoading)
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,11 +38,15 @@ export function ActivitiesPage() {
     let isCancelled = false
 
     async function loadInitialActivities() {
-      setIsLoading(true)
+      const hasCache = getCachedActivitiesPage() !== null
+      if (!hasCache) {
+        setIsLoading(true)
+      }
       setError(null)
       try {
         const response = await fetchActivities(1, getToken)
         if (!isCancelled) {
+          setCachedActivitiesPage(response.activities, response.next_page)
           setActivities(response.activities)
           setNextPage(response.next_page)
         }
